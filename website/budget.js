@@ -1,34 +1,111 @@
 (() => {
   'use strict';
+
   const items = Array.isArray(window.BUDGET_ITEMS) ? window.BUDGET_ITEMS : [];
   const body = document.querySelector('[data-budget-body]');
   const search = document.querySelector('[data-budget-search]');
   const filter = document.querySelector('[data-budget-filter]');
   const results = document.querySelector('[data-budget-results]');
+
   if (!body || !search || !filter || !results) return;
-  const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
-  const categories = [...new Set(items.map(item => item.category))];
-  const priced = items.filter(item => typeof item.cost === 'number');
-  const total = priced.reduce((sum, item) => sum + item.cost * (item.quantity || 1), 0);
-  document.querySelector('[data-budget-total]').textContent = money.format(total);
+
+  const money = new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2
+  });
+  const categories = [...new Set(items.map((item) => item.category))];
+  const baseItems = items.filter((item) => !item.contingency);
+  const baseTotal = baseItems.reduce((sum, item) => sum + item.cost * item.quantity, 0);
+  const contingencyTotal = items
+    .filter((item) => item.contingency)
+    .reduce((sum, item) => sum + item.cost * item.quantity, 0);
+
+  document.querySelector('[data-budget-total]').textContent = money.format(baseTotal);
   document.querySelector('[data-budget-items]').textContent = items.length;
   document.querySelector('[data-budget-categories]').textContent = categories.length;
-  document.querySelector('[data-budget-quotes]').textContent = items.length - priced.length;
-  categories.forEach(category => filter.add(new Option(category, category)));
+  document.querySelector('[data-budget-contingency]').textContent = money.format(baseTotal + contingencyTotal);
+
+  categories.forEach((category) => filter.add(new Option(category, category)));
+
+  function makeCell(text, className) {
+    const cell = document.createElement('td');
+    cell.textContent = text;
+    if (className) cell.className = className;
+    return cell;
+  }
+
   function render() {
     const query = search.value.trim().toLowerCase();
-    const visible = items.filter(item => (!filter.value || item.category === filter.value) && (!query || `${item.name} ${item.category} ${item.notes || ''}`.toLowerCase().includes(query)));
-    body.replaceChildren(...visible.map((item, index) => {
+    const visible = items.filter((item) => {
+      const matchesCategory = !filter.value || item.category === filter.value;
+      const searchable = `${item.category} ${item.name} ${item.source}`.toLowerCase();
+      return matchesCategory && (!query || searchable.includes(query));
+    });
+
+    const rows = [];
+    let previousCategory = '';
+
+    visible.forEach((item) => {
       const row = document.createElement('tr');
-      const pending = typeof item.cost !== 'number';
-      const quantity = item.quantity || 1;
-      row.innerHTML = `<td class="row-number">${index + 1}</td><td class="budget-name">${item.name}</td><td>${item.category}</td><td class="budget-quantity${quantity > 1 ? ' budget-quantity-multiple' : ''}">${quantity}</td><td class="budget-notes">${item.notes || '—'}</td><td class="budget-cost${pending ? ' budget-cost-pending' : ''}">${pending ? 'Quote needed' : money.format(item.cost)}</td><td class="budget-line-total${pending ? ' budget-cost-pending' : ''}">${pending ? 'Pending' : money.format(item.cost * quantity)}</td><td><a class="budget-buy-link" href="${item.url}" target="_blank" rel="noopener noreferrer" aria-label="View source for ${item.name}">Open ↗</a></td>`;
-      return row;
-    }));
-    results.textContent = `${visible.length} ${visible.length === 1 ? 'row' : 'rows'}`;
+      if (item.contingency) row.className = 'budget-contingency-row';
+
+      const categoryLabel = item.category === previousCategory ? '' : item.category;
+      previousCategory = item.category;
+      row.append(
+        makeCell(categoryLabel, 'budget-category'),
+        makeCell(item.name, 'budget-name'),
+        makeCell(item.unitCostLabel || money.format(item.cost), 'budget-cost'),
+        makeCell(item.quantity.toLocaleString('en-US'), 'budget-quantity'),
+        makeCell(money.format(item.cost * item.quantity), 'budget-line-total'),
+        makeCell(item.source, 'budget-source')
+      );
+      rows.push(row);
+    });
+
+    const showingFullBudget = !query && !filter.value;
+    if (showingFullBudget) {
+      const totalRow = document.createElement('tr');
+      totalRow.className = 'budget-summary-row';
+      totalRow.append(
+        makeCell(''),
+        makeCell('Total', 'budget-summary-label'),
+        makeCell(''),
+        makeCell(''),
+        makeCell(money.format(baseTotal), 'budget-line-total'),
+        makeCell('')
+      );
+      rows.splice(baseItems.length, 0, totalRow);
+
+      const grandTotalRow = document.createElement('tr');
+      grandTotalRow.className = 'budget-summary-row budget-grand-total-row';
+      grandTotalRow.append(
+        makeCell(''),
+        makeCell('Total with contingency', 'budget-summary-label'),
+        makeCell(''),
+        makeCell(''),
+        makeCell(money.format(baseTotal + contingencyTotal), 'budget-line-total'),
+        makeCell('')
+      );
+      rows.push(grandTotalRow);
+    }
+
+    body.replaceChildren(...rows);
+    results.textContent = showingFullBudget
+      ? `${baseItems.length} planned items + ${items.length - baseItems.length} contingency`
+      : `${visible.length} ${visible.length === 1 ? 'item' : 'items'}`;
+
     body.closest('table').hidden = !visible.length;
     document.querySelector('.budget-empty')?.remove();
-    if (!visible.length) { const empty = document.createElement('p'); empty.className = 'budget-empty'; empty.textContent = 'No components match those filters.'; document.querySelector('.budget-table-wrap').after(empty); }
+    if (!visible.length) {
+      const empty = document.createElement('p');
+      empty.className = 'budget-empty';
+      empty.textContent = 'No budget items match those filters.';
+      document.querySelector('.budget-table-wrap').after(empty);
+    }
   }
-  search.addEventListener('input', render); filter.addEventListener('change', render); render();
+
+  search.addEventListener('input', render);
+  filter.addEventListener('change', render);
+  render();
 })();
