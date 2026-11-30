@@ -12,7 +12,7 @@ The HTML pages can also be opened directly. A local HTTP server provides the mos
 
 - `index.html`: project introduction with a brain/arm illustration beside the headline, an expanding research panel, and links into the site.
 - `research.html`: research question, planned measures, and candidate study design.
-- `budget.html`: working hardware estimate with category totals, search, filtering, and purchase-source links.
+- `budget.html`: itemized research budget with search, category filtering, source labels, and a separate EEG contingency.
 - `team.html`: the 10-person portrait gallery and faculty mentor, with names beneath the portraits.
 - `reading.html`: selected literature with search, topic filters, and annotations.
 - `contact.html`: official email and copy-email control.
